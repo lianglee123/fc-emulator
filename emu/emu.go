@@ -1,17 +1,22 @@
 package emu
 
 import (
+	"fc-emulator/apu"
+	"fc-emulator/audio"
 	"fc-emulator/cpu"
 	"fc-emulator/memo"
 	"fc-emulator/pad"
 	"fc-emulator/ppu"
 	"fc-emulator/rom"
+	"log"
 	"time"
 )
 
 type Emu struct {
 	CPU           *cpu.CPU
 	PPU           ppu.PPU
+	APU           *apu.APU
+	AudioPlayer   *audio.Player
 	Opt           *EmuOpt
 	Rom           *rom.NesRom
 	Pad1          pad.Pad
@@ -40,16 +45,27 @@ func (e *Emu) Load(fileName string) error {
 	e.PPU = _ppu
 	pad1 := pad.NewPad()
 	pad2 := pad.NewPad()
-	cpuMemo := memo.NewMemo(nesRom, _ppu, pad1, pad2)
+	e.APU = apu.NewAPU()
+	cpuMemo := memo.NewMemo(nesRom, _ppu, pad1, pad2, e.APU)
 	c := cpu.NewCPU(cpuMemo, e.Opt.Debug)
 	c.Reset()
 	e.CPU = c
 	e.Pad1 = pad1
 	e.Pad2 = pad2
+
+	player, err := audio.NewPlayer(e.APU)
+	if err != nil {
+		log.Printf("audio init failed (%v); continuing without sound", err)
+	} else {
+		e.AudioPlayer = player
+	}
 	return nil
 }
 
 func (e *Emu) Start() {
+	if e.AudioPlayer != nil {
+		e.AudioPlayer.Start()
+	}
 	cnt := 0
 	for {
 		e.PPU.EnterVblank()

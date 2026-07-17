@@ -1,6 +1,7 @@
 package memo
 
 import (
+	"fc-emulator/apu"
 	"fc-emulator/pad"
 	"fc-emulator/ppu"
 	"fc-emulator/rom"
@@ -21,9 +22,10 @@ type DefaultMemo struct {
 	ppu     ppu.PPU
 	pad1    pad.Pad
 	pad2    pad.Pad
+	apu     *apu.APU
 }
 
-func NewMemo(rom *rom.NesRom, _ppu ppu.PPU, pad1, pad2 pad.Pad) Memo {
+func NewMemo(rom *rom.NesRom, _ppu ppu.PPU, pad1, pad2 pad.Pad, _apu *apu.APU) Memo {
 	prgRom := rom.PrgRom
 	if len(rom.PrgRom) == 16*utils.Kb { // Mapper0 Prg Mirror
 		prgRom = append(rom.PrgRom, rom.PrgRom...)
@@ -35,6 +37,7 @@ func NewMemo(rom *rom.NesRom, _ppu ppu.PPU, pad1, pad2 pad.Pad) Memo {
 		ppu:     _ppu,
 		pad1:    pad1,
 		pad2:    pad2,
+		apu:     _apu,
 	}
 	return memo
 }
@@ -45,10 +48,12 @@ func (m *DefaultMemo) Read(addr uint16) byte {
 		return m.Ram[addr]
 	} else if between(addr, 0x2000, 0x3FFF) { // ppu register
 		return m.ppu.ReadForCPU(addr)
-	} else if between(addr, 0x4000, 0x4013) { // some io register
+	} else if between(addr, 0x4000, 0x4013) { // apu registers
 		return 0
 	} else if addr == 0x4014 {
 		return m.ppu.ReadForCPU(addr)
+	} else if addr == 0x4015 {
+		return m.apu.ReadRegister(addr)
 	} else if addr == 0x4016 {
 		return m.pad1.ReadForCPU()
 	} else if addr == 0x4017 {
@@ -80,15 +85,18 @@ func (m *DefaultMemo) Write(addr uint16, val byte) {
 	} else if between(addr, 0x2000, 0x3FFF) { // ppu register
 		m.ppu.WriteForCPU(addr, val)
 	} else if between(addr, 0x4000, 0x4013) {
-		// io register
+		m.apu.WriteRegister(addr, val)
 	} else if addr == 0x4014 {
 		// DMA直写，把整个PAGE的地址写进OAM
 		pageNo := uint16(val)
 		left := pageNo * 256
 		m.ppu.SetOAM(m.copyRam(left, left+256))
+	} else if addr == 0x4015 {
+		m.apu.WriteRegister(addr, val)
 	} else if addr == 0x4016 {
 		m.pad1.WriteForCPU(val)
 	} else if addr == 0x4017 {
+		m.apu.WriteRegister(addr, val)
 		m.pad2.WriteForCPU(val)
 	} else if between(addr, 0x4015, 0x5fff) {
 		// some io register and expansion Rom
